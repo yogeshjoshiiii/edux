@@ -1,0 +1,961 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum AccountStatus {
+  ACTIVE
+  INVITED
+  SUSPENDED
+}
+
+enum GlobalRole {
+  SUPER_ADMIN
+}
+
+enum SchoolStatus {
+  ACTIVE
+  SUSPENDED
+  ARCHIVED
+}
+
+enum SchoolRole {
+  OWNER
+  ADMIN
+  SCHOOL_ADMIN
+  TEACHER
+  STUDENT
+  PARENT
+  STUDENT_MANAGER
+  LIBRARIAN
+  FINANCE_MANAGER
+}
+
+enum AttendanceStatus {
+  PRESENT
+  ABSENT
+  LATE
+  EXCUSED
+}
+
+enum InvoiceStatus {
+  DRAFT
+  ISSUED
+  PARTIALLY_PAID
+  PAID
+  OVERDUE
+  VOID
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+  REFUNDED
+}
+
+enum PaymentProvider {
+  ESEWA
+  KHALTI
+  MANUAL
+}
+
+enum ImportStatus {
+  PREVIEW
+  VALIDATING
+  PROCESSING
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+enum ImportModule {
+  STUDENTS
+  TEACHERS
+  STAFF
+  GUARDIANS
+  CLASSROOMS
+  FEES
+  LIBRARY
+  INVENTORY
+}
+
+enum TicketStatus {
+  OPEN
+  ASSIGNED
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+}
+
+enum TicketPriority {
+  LOW
+  NORMAL
+  HIGH
+  URGENT
+}
+
+enum AutomationStatus {
+  ENABLED
+  DISABLED
+}
+
+enum CommunicationChannel {
+  EMAIL
+  SMS
+  WHATSAPP
+  PUSH
+}
+
+enum CommunicationStatus {
+  QUEUED
+  SENT
+  FAILED
+  CANCELLED
+  OPTED_OUT
+}
+
+enum SubscriptionStatus {
+  TRIALING
+  ACTIVE
+  PAST_DUE
+  SUSPENDED
+  CANCELLED
+}
+
+enum SchoolRegistrationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum SchoolDomainStatus {
+  PENDING_VERIFICATION
+  PENDING_APPROVAL
+  ACTIVE
+  REVOKED
+}
+
+model School {
+  id                     String                  @id @default(cuid()) @db.VarChar(30)
+  name                   String                  @db.VarChar(160)
+  slug                   String                  @unique @db.VarChar(63)
+  schoolType             String?                 @db.VarChar(64)
+  officialWebsite        String?                 @db.VarChar(255)
+  schoolEmail            String?                 @db.VarChar(254)
+  contactNumber          String?                 @db.VarChar(32)
+  address                String?                 @db.VarChar(500)
+  provinceState          String?                 @db.VarChar(120)
+  city                   String?                 @db.VarChar(120)
+  country                String?                 @db.VarChar(64)
+  timezone               String                  @default("Asia/Kathmandu") @db.VarChar(64)
+  currency               String                  @default("NPR") @db.VarChar(3)
+  studentFieldPolicy     Json?
+  status                 SchoolStatus            @default(ACTIVE)
+  createdAt              DateTime                @default(now())
+  updatedAt              DateTime                @updatedAt
+  memberships            SchoolMembership[]
+  students               Student[]
+  teachers               Teacher[]
+  classrooms             Classroom[]
+  attendance             AttendanceRecord[]
+  grades                 GradeRecord[]
+  invoices               Invoice[]
+  payments               Payment[]
+  libraryItems           LibraryItem[]
+  libraryLoans           LibraryLoan[]
+  notifications          Notification[]
+  auditEvents            AuditEvent[]
+  subscription           Subscription?
+  importJobs             ImportJob[]
+  documentTemplates      DocumentTemplate[]
+  backupJobs             BackupJob[]
+  visitors               Visitor[]
+  enquiries              AdmissionEnquiry[]
+  complaints             SupportTicket[]
+  lostItems              LostFoundItem[]
+  facilities             Facility[]
+  facilityBookings       FacilityBooking[]
+  incidents              SafetyIncident[]
+  examinations           Examination[]
+  questionCategories     QuestionCategory[]
+  questions              Question[]
+  automations            Automation[]
+  communicationMessages  CommunicationMessage[]
+  communicationTemplates CommunicationTemplate[]
+  paymentAllocations     PaymentAllocation[]
+  cashierSessions        CashierSession[]
+  paymentReversals       PaymentReversal[]
+  registrationRequests   SchoolRegistration[]
+  integration            SchoolIntegration?
+  domains                SchoolDomain[]
+  ownerInvitations       SchoolOwnerInvitation[]
+
+  @@index([status, createdAt])
+}
+
+model User {
+  id                 String              @id @default(cuid()) @db.VarChar(30)
+  email              String              @unique @db.VarChar(254)
+  passwordHash       String              @db.VarChar(255)
+  displayName        String              @db.VarChar(160)
+  status             AccountStatus       @default(ACTIVE)
+  globalRole         GlobalRole?
+  mustChangePassword Boolean             @default(false)
+  emailVerifiedAt    DateTime?
+  lastLoginAt        DateTime?
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
+  memberships        SchoolMembership[]
+  studentProfiles    Student[]
+  teacherProfiles    Teacher[]
+  refreshTokens      RefreshToken[]
+  superAdminSessions SuperAdminSession[]
+  globalAuditEvents  GlobalAuditLog[]
+  platformSettings   PlatformSetting[]
+  ownerInvitations   SchoolOwnerInvitation[]
+
+  @@index([status])
+  @@index([globalRole, status])
+}
+
+model SchoolMembership {
+  id          String             @id @default(cuid()) @db.VarChar(30)
+  schoolId    String             @db.VarChar(30)
+  userId      String             @db.VarChar(30)
+  role        SchoolRole
+  permissions Json?
+  isActive    Boolean            @default(true)
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+  school      School             @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  user        User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  attendance  AttendanceRecord[]
+  auditEvents AuditEvent[]
+
+  @@unique([schoolId, userId])
+  @@index([userId, isActive])
+  @@index([schoolId, role, isActive])
+}
+
+model RefreshToken {
+  id        String    @id @default(cuid()) @db.VarChar(30)
+  userId    String    @db.VarChar(30)
+  tokenHash String    @unique @db.VarChar(128)
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+}
+
+model SuperAdminSession {
+  id        String    @id @default(cuid()) @db.VarChar(30)
+  userId    String    @db.VarChar(30)
+  tokenHash String    @unique @db.VarChar(64)
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt, revokedAt])
+}
+
+model GlobalAuditLog {
+  id         String   @id @default(cuid()) @db.VarChar(30)
+  actorId    String?  @db.VarChar(30)
+  action     String   @db.VarChar(80)
+  entityType String   @db.VarChar(80)
+  entityId   String?  @db.VarChar(30)
+  metadata   Json?
+  createdAt  DateTime @default(now())
+  actor      User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+  @@index([actorId, createdAt])
+  @@index([entityType, entityId, createdAt])
+}
+
+model PlatformSetting {
+  id          String   @id @default(cuid()) @db.VarChar(30)
+  key         String   @unique @db.VarChar(80)
+  value       String   @db.LongText
+  updatedById String?  @db.VarChar(30)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  updatedBy   User?    @relation(fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@index([updatedById])
+}
+
+model SchoolRegistration {
+  id                           String                   @id @default(cuid()) @db.VarChar(30)
+  schoolName                   String                   @db.VarChar(160)
+  schoolType                   String                   @db.VarChar(64)
+  officialWebsite              String?                  @db.VarChar(255)
+  schoolEmail                  String                   @db.VarChar(254)
+  contactNumber                String                   @db.VarChar(32)
+  address                      String                   @db.VarChar(500)
+  country                      String                   @db.VarChar(64)
+  provinceState                String                   @db.VarChar(120)
+  city                         String                   @db.VarChar(120)
+  administratorName            String                   @db.VarChar(160)
+  administratorEmail           String                   @db.VarChar(254)
+  administratorPhone           String                   @db.VarChar(32)
+  requestedPlanCode            String                   @db.VarChar(32)
+  additionalInformation        String?                  @db.Text
+  deduplicationKey             String                   @unique @db.VarChar(64)
+  status                       SchoolRegistrationStatus @default(PENDING)
+  emailVerificationTokenHash   String?                  @unique @db.VarChar(64)
+  emailVerificationExpiresAt   DateTime?
+  emailVerifiedAt              DateTime?
+  processedAt                  DateTime?
+  processedById                String?                  @db.VarChar(30)
+  rejectionReason              String?                  @db.VarChar(500)
+  schoolId                     String?                  @unique @db.VarChar(30)
+  administratorUserId          String?                  @db.VarChar(30)
+  createdAt                    DateTime                 @default(now())
+  updatedAt                    DateTime                 @updatedAt
+  school                       School?                  @relation(fields: [schoolId], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
+  @@index([administratorEmail, status])
+}
+
+model SchoolIntegration {
+  id                String   @id @default(cuid()) @db.VarChar(30)
+  schoolId          String   @unique @db.VarChar(30)
+  publicIdentifier  String   @unique @db.VarChar(64)
+  widgetEnabled     Boolean  @default(true)
+  theme             Json?
+  lastConnectedAt   DateTime?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  school            School   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+}
+
+model SchoolDomain {
+  id                 String            @id @default(cuid()) @db.VarChar(30)
+  schoolId           String            @db.VarChar(30)
+  domain             String            @unique @db.VarChar(253)
+  verificationValue  String            @db.VarChar(100)
+  status             SchoolDomainStatus @default(PENDING_VERIFICATION)
+  verifiedAt         DateTime?
+  approvedAt         DateTime?
+  revokedAt          DateTime?
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+  school             School            @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+
+  @@index([schoolId, status])
+}
+
+model SchoolOwnerInvitation {
+  id          String    @id @default(cuid()) @db.VarChar(30)
+  schoolId    String    @db.VarChar(30)
+  userId      String    @db.VarChar(30)
+  tokenHash   String    @unique @db.VarChar(64)
+  expiresAt   DateTime
+  acceptedAt  DateTime?
+  createdAt   DateTime  @default(now())
+  school      School    @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([schoolId, userId, acceptedAt])
+  @@index([expiresAt, acceptedAt])
+}
+
+model Student {
+  id              String              @id @default(cuid()) @db.VarChar(30)
+  schoolId        String              @db.VarChar(30)
+  userId          String?             @db.VarChar(30)
+  studentNumber   String              @db.VarChar(40)
+  firstName       String              @db.VarChar(100)
+  lastName        String              @db.VarChar(100)
+  dateOfBirth     DateTime?           @db.Date
+  gradeLevel      String?             @db.VarChar(32)
+  address         String?             @db.VarChar(500)
+  guardianName    String?             @db.VarChar(160)
+  guardianEmail   String?             @db.VarChar(254)
+  guardianPhone   String?             @db.VarChar(32)
+  photoStorageKey String?             @db.VarChar(255)
+  customData      Json?
+  status          AccountStatus       @default(ACTIVE)
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+  school          School              @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  user            User?               @relation(fields: [userId], references: [id], onDelete: SetNull)
+  enrollments     StudentEnrollment[]
+  attendance      AttendanceRecord[]
+  grades          GradeRecord[]
+  invoices        Invoice[]
+  libraryLoans    LibraryLoan[]
+
+  @@unique([schoolId, studentNumber])
+  @@index([schoolId, lastName, firstName])
+  @@index([schoolId, status])
+}
+
+model Teacher {
+  id             String              @id @default(cuid()) @db.VarChar(30)
+  schoolId       String              @db.VarChar(30)
+  userId         String?             @db.VarChar(30)
+  employeeNumber String              @db.VarChar(40)
+  jobTitle       String?             @db.VarChar(100)
+  qualification  String?             @db.VarChar(240)
+  status         AccountStatus       @default(ACTIVE)
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+  school         School              @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  user           User?               @relation(fields: [userId], references: [id], onDelete: SetNull)
+  assignments    TeacherAssignment[]
+
+  @@unique([schoolId, employeeNumber])
+  @@unique([schoolId, userId])
+  @@index([schoolId, status])
+}
+
+model Classroom {
+  id           String              @id @default(cuid()) @db.VarChar(30)
+  schoolId     String              @db.VarChar(30)
+  name         String              @db.VarChar(100)
+  gradeLevel   String              @db.VarChar(32)
+  academicYear String              @db.VarChar(16)
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+  school       School              @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  enrollments  StudentEnrollment[]
+  assignments  TeacherAssignment[]
+  attendance   AttendanceRecord[]
+
+  @@unique([schoolId, name, academicYear])
+  @@index([schoolId, academicYear, gradeLevel])
+}
+
+model StudentEnrollment {
+  id          String    @id @default(cuid()) @db.VarChar(30)
+  schoolId    String    @db.VarChar(30)
+  studentId   String    @db.VarChar(30)
+  classroomId String    @db.VarChar(30)
+  startedAt   DateTime  @default(now())
+  endedAt     DateTime?
+  student     Student   @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  classroom   Classroom @relation(fields: [classroomId], references: [id], onDelete: Cascade)
+
+  @@unique([schoolId, studentId, classroomId])
+  @@index([schoolId, classroomId, endedAt])
+}
+
+model TeacherAssignment {
+  id          String    @id @default(cuid()) @db.VarChar(30)
+  schoolId    String    @db.VarChar(30)
+  teacherId   String    @db.VarChar(30)
+  classroomId String    @db.VarChar(30)
+  subject     String?   @db.VarChar(100)
+  teacher     Teacher   @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  classroom   Classroom @relation(fields: [classroomId], references: [id], onDelete: Cascade)
+
+  @@unique([schoolId, teacherId, classroomId])
+  @@index([schoolId, classroomId])
+}
+
+model AttendanceRecord {
+  id             String           @id @default(cuid()) @db.VarChar(30)
+  schoolId       String           @db.VarChar(30)
+  studentId      String           @db.VarChar(30)
+  classroomId    String           @db.VarChar(30)
+  recordedById   String           @db.VarChar(30)
+  attendanceDate DateTime         @db.Date
+  status         AttendanceStatus
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+  school         School           @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  student        Student          @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  classroom      Classroom        @relation(fields: [classroomId], references: [id], onDelete: Cascade)
+  recordedBy     SchoolMembership @relation(fields: [recordedById], references: [id], onDelete: Restrict)
+
+  @@unique([schoolId, studentId, classroomId, attendanceDate])
+  @@index([schoolId, classroomId, attendanceDate])
+  @@index([schoolId, studentId, attendanceDate])
+}
+
+model GradeRecord {
+  id             String    @id @default(cuid()) @db.VarChar(30)
+  schoolId       String    @db.VarChar(30)
+  studentId      String    @db.VarChar(30)
+  subject        String    @db.VarChar(100)
+  assessmentName String    @db.VarChar(160)
+  score          Decimal   @db.Decimal(7, 2)
+  maximumScore   Decimal   @db.Decimal(7, 2)
+  publishedAt    DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  school         School    @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  student        Student   @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([schoolId, studentId, publishedAt])
+}
+
+model Invoice {
+  id          String        @id @default(cuid()) @db.VarChar(30)
+  schoolId    String        @db.VarChar(30)
+  studentId   String        @db.VarChar(30)
+  invoiceCode String        @db.VarChar(40)
+  description String        @db.VarChar(200)
+  amountPaisa Int
+  dueAt       DateTime
+  status      InvoiceStatus @default(DRAFT)
+  issuedAt    DateTime?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  school      School        @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  student     Student       @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  payments    Payment[]
+
+  @@unique([schoolId, invoiceCode])
+  @@index([schoolId, studentId, status])
+  @@index([schoolId, dueAt, status])
+}
+
+model Payment {
+  id                String          @id @default(cuid()) @db.VarChar(30)
+  schoolId          String          @db.VarChar(30)
+  invoiceId         String?         @db.VarChar(30)
+  provider          PaymentProvider
+  providerReference String?         @db.VarChar(128)
+  amountPaisa       Int
+  currency          String          @default("NPR") @db.VarChar(3)
+  status            PaymentStatus   @default(PENDING)
+  paidAt            DateTime?
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+  school            School          @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  invoice           Invoice?        @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+
+  @@unique([provider, providerReference])
+  @@index([schoolId, status, createdAt])
+  @@index([invoiceId, status])
+}
+
+model LibraryItem {
+  id          String        @id @default(cuid()) @db.VarChar(30)
+  schoolId    String        @db.VarChar(30)
+  catalogueId String        @db.VarChar(64)
+  title       String        @db.VarChar(200)
+  author      String?       @db.VarChar(160)
+  category    String?       @db.VarChar(100)
+  totalCopies Int           @default(1)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  school      School        @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  loans       LibraryLoan[]
+
+  @@unique([schoolId, catalogueId])
+  @@index([schoolId, title])
+}
+
+model LibraryLoan {
+  id            String      @id @default(cuid()) @db.VarChar(30)
+  schoolId      String      @db.VarChar(30)
+  libraryItemId String      @db.VarChar(30)
+  studentId     String      @db.VarChar(30)
+  borrowedAt    DateTime    @default(now())
+  dueAt         DateTime
+  returnedAt    DateTime?
+  school        School      @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  libraryItem   LibraryItem @relation(fields: [libraryItemId], references: [id], onDelete: Restrict)
+  student       Student     @relation(fields: [studentId], references: [id], onDelete: Restrict)
+
+  @@index([schoolId, studentId, returnedAt])
+  @@index([schoolId, dueAt, returnedAt])
+}
+
+model Notification {
+  id        String    @id @default(cuid()) @db.VarChar(30)
+  schoolId  String    @db.VarChar(30)
+  userId    String    @db.VarChar(30)
+  title     String    @db.VarChar(160)
+  body      String    @db.VarChar(1000)
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+  school    School    @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+
+  @@index([schoolId, userId, readAt, createdAt])
+}
+
+model SubscriptionPlan {
+  id            String         @id @default(cuid()) @db.VarChar(30)
+  code          String         @unique @db.VarChar(32)
+  name          String         @db.VarChar(100)
+  pricePaisa    Int
+  currency      String         @default("NPR") @db.VarChar(3)
+  billingMonths Int            @default(1)
+  maxStudents   Int            @default(500)
+  maxTeachers   Int            @default(50)
+  maxStaff      Int            @default(20)
+  storageLimitMb Int           @default(10240)
+  customDomainEnabled Boolean  @default(false)
+  integrationEnabled Boolean   @default(true)
+  features      Json?
+  active        Boolean        @default(true)
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  subscriptions Subscription[]
+}
+
+model Subscription {
+  id                 String             @id @default(cuid()) @db.VarChar(30)
+  schoolId           String             @unique @db.VarChar(30)
+  planId             String             @db.VarChar(30)
+  status             SubscriptionStatus @default(TRIALING)
+  trialEndsAt        DateTime?
+  currentPeriodStart DateTime
+  currentPeriodEnd   DateTime
+  graceEndsAt        DateTime?
+  cancelAtPeriodEnd  Boolean            @default(false)
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+  school             School             @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  plan               SubscriptionPlan   @relation(fields: [planId], references: [id], onDelete: Restrict)
+
+  @@index([status, currentPeriodEnd])
+}
+
+model AuditEvent {
+  id         String            @id @default(cuid()) @db.VarChar(30)
+  schoolId   String            @db.VarChar(30)
+  actorId    String?           @db.VarChar(30)
+  action     String            @db.VarChar(80)
+  entityType String            @db.VarChar(80)
+  entityId   String?           @db.VarChar(30)
+  metadata   Json?
+  createdAt  DateTime          @default(now())
+  school     School            @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  actor      SchoolMembership? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([schoolId, createdAt])
+  @@index([schoolId, entityType, entityId])
+}
+
+model ImportJob {
+  id             String       @id @default(cuid()) @db.VarChar(30)
+  schoolId       String       @db.VarChar(30)
+  actorId        String       @db.VarChar(30)
+  module         ImportModule
+  fileName       String       @db.VarChar(255)
+  status         ImportStatus @default(PREVIEW)
+  mapping        Json?
+  summary        Json?
+  errorReportKey String?      @db.VarChar(255)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  school         School       @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+
+  @@index([schoolId, status, createdAt])
+  @@index([schoolId, module, createdAt])
+}
+
+model DocumentTemplate {
+  id        String   @id @default(cuid()) @db.VarChar(30)
+  schoolId  String   @db.VarChar(30)
+  code      String   @db.VarChar(64)
+  name      String   @db.VarChar(160)
+  kind      String   @db.VarChar(64)
+  html      String   @db.LongText
+  version   Int      @default(1)
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  school    School   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+
+  @@unique([schoolId, code, version])
+  @@index([schoolId, kind, active])
+}
+
+model BackupJob {
+  id          String    @id @default(cuid()) @db.VarChar(30)
+  schoolId    String    @db.VarChar(30)
+  kind        String    @db.VarChar(32)
+  status      String    @db.VarChar(32)
+  storageKey  String?   @db.VarChar(255)
+  checksum    String?   @db.VarChar(128)
+  scheduledAt DateTime?
+  completedAt DateTime?
+  createdAt   DateTime  @default(now())
+  school      School    @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+
+  @@index([schoolId, status, createdAt])
+  @@index([schoolId, scheduledAt])
+}
+
+model Visitor {
+  id         String    @id @default(cuid()) @db.VarChar(30)
+  schoolId   String    @db.VarChar(30)
+  name       String    @db.VarChar(160)
+  phone      String?   @db.VarChar(32)
+  purpose    String    @db.VarChar(240)
+  hostName   String?   @db.VarChar(160)
+  photoKey   String?   @db.VarChar(255)
+  entryAt    DateTime  @default(now())
+  exitAt     DateTime?
+  passNumber String    @db.VarChar(40)
+  school     School    @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+
+  @@unique([schoolId, passNumber])
+  @@index([schoolId, entryAt])
+}
+
+model AdmissionEnquiry {
+  id         String    @id @default(cuid()) @db.VarChar(30)
+  schoolId   String    @db.VarChar(30)
+  name       String    @db.VarChar(160)
+  phone      String?   @db.VarChar(32)
+  email      String?   @db.VarChar(254)
+  gradeLevel String?   @db.VarChar(32)
+  status     String    @default("NEW") @db.VarChar(32)
+  notes      String?   @db.Text
+  followUpAt DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+  school     School    @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+
+  @@index([schoolId, status, followUpAt])
+}
+
+model SupportTicket {
+  id          String         @id @default(cuid()) @db.VarChar(30)
+  schoolId    String         @db.VarChar(30)
+  ticketCode  String         @db.VarChar(40)
+  category    String         @db.VarChar(64)
+  subject     String         @db.VarChar(200)
+  description String         @db.Text
+  priority    TicketPriority @default(NORMAL)
+  status      TicketStatus   @default(OPEN)
+  requesterId String?        @db.VarChar(30)
+  assigneeId  String?        @db.VarChar(30)
+  resolvedAt  DateTime?
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+  school      School         @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+
+  @@unique([schoolId, ticketCode])
+  @@index([schoolId, status, priority, createdAt])
+}
+
+model LostFoundItem {
+  id           String    @id @default(cuid()) @db.VarChar(30)
+  schoolId     String    @db.VarChar(30)
+  itemName     String    @db.VarChar(160)
+  description  String    @db.Text
+  location     String    @db.VarChar(160)
+  foundAt      DateTime
+  claimantName String?   @db.VarChar(160)
+  returnedAt   DateTime?
+  createdAt    DateTime  @default(now())
+  school       School    @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+
+  @@index([schoolId, returnedAt, foundAt])
+}
+
+model Facility {
+  id        String            @id @default(cuid()) @db.VarChar(30)
+  schoolId  String            @db.VarChar(30)
+  name      String            @db.VarChar(160)
+  type      String            @db.VarChar(64)
+  location  String?           @db.VarChar(160)
+  capacity  Int?
+  active    Boolean           @default(true)
+  createdAt DateTime          @default(now())
+  school    School            @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  bookings  FacilityBooking[]
+
+  @@unique([schoolId, name])
+}
+
+model FacilityBooking {
+  id         String   @id @default(cuid()) @db.VarChar(30)
+  schoolId   String   @db.VarChar(30)
+  facilityId String   @db.VarChar(30)
+  title      String   @db.VarChar(160)
+  startsAt   DateTime
+  endsAt     DateTime
+  status     String   @default("CONFIRMED") @db.VarChar(32)
+  createdAt  DateTime @default(now())
+  school     School   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  facility   Facility @relation(fields: [facilityId], references: [id], onDelete: Cascade)
+
+  @@index([schoolId, startsAt, endsAt])
+  @@index([facilityId, startsAt, endsAt])
+}
+
+model SafetyIncident {
+  id           String    @id @default(cuid()) @db.VarChar(30)
+  schoolId     String    @db.VarChar(30)
+  incidentCode String    @db.VarChar(40)
+  title        String    @db.VarChar(200)
+  description  String    @db.Text
+  severity     String    @db.VarChar(32)
+  occurredAt   DateTime
+  followUp     String?   @db.Text
+  restricted   Boolean   @default(true)
+  resolvedAt   DateTime?
+  createdAt    DateTime  @default(now())
+  school       School    @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+
+  @@unique([schoolId, incidentCode])
+  @@index([schoolId, occurredAt, severity])
+}
+
+model Examination {
+  id            String    @id @default(cuid()) @db.VarChar(30)
+  schoolId      String    @db.VarChar(30)
+  name          String    @db.VarChar(160)
+  academicYear  String    @db.VarChar(16)
+  examType      String    @db.VarChar(64)
+  weightPercent Decimal   @db.Decimal(5, 2)
+  startsAt      DateTime?
+  endsAt        DateTime?
+  createdAt     DateTime  @default(now())
+  school        School    @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+
+  @@index([schoolId, academicYear])
+}
+
+model QuestionCategory {
+  id        String     @id @default(cuid()) @db.VarChar(30)
+  schoolId  String     @db.VarChar(30)
+  name      String     @db.VarChar(160)
+  subject   String     @db.VarChar(100)
+  createdAt DateTime   @default(now())
+  school    School     @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  questions Question[]
+
+  @@unique([schoolId, subject, name])
+}
+
+model Question {
+  id         String           @id @default(cuid()) @db.VarChar(30)
+  schoolId   String           @db.VarChar(30)
+  categoryId String           @db.VarChar(30)
+  prompt     String           @db.Text
+  options    Json?
+  answer     String           @db.Text
+  difficulty String           @default("MEDIUM") @db.VarChar(16)
+  points     Decimal          @default(1) @db.Decimal(7, 2)
+  createdAt  DateTime         @default(now())
+  school     School           @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  category   QuestionCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@index([schoolId, categoryId, difficulty])
+}
+
+model Automation {
+  id          String           @id @default(cuid()) @db.VarChar(30)
+  schoolId    String           @db.VarChar(30)
+  name        String           @db.VarChar(160)
+  triggerType String           @db.VarChar(64)
+  conditions  Json?
+  actionType  String           @db.VarChar(64)
+  target      Json?
+  status      AutomationStatus @default(DISABLED)
+  retryCount  Int              @default(3)
+  lastRunAt   DateTime?
+  lastError   String?          @db.Text
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  school      School           @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+
+  @@index([schoolId, status, triggerType])
+}
+
+model CommunicationTemplate {
+  id        String               @id @default(cuid()) @db.VarChar(30)
+  schoolId  String               @db.VarChar(30)
+  code      String               @db.VarChar(64)
+  channel   CommunicationChannel
+  subject   String?              @db.VarChar(200)
+  body      String               @db.Text
+  active    Boolean              @default(true)
+  createdAt DateTime             @default(now())
+  updatedAt DateTime             @updatedAt
+  school    School               @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+
+  @@unique([schoolId, code, channel])
+}
+
+model CommunicationMessage {
+  id           String               @id @default(cuid()) @db.VarChar(30)
+  schoolId     String               @db.VarChar(30)
+  channel      CommunicationChannel
+  recipient    String               @db.VarChar(254)
+  subject      String?              @db.VarChar(200)
+  body         String               @db.Text
+  status       CommunicationStatus  @default(QUEUED)
+  providerName String?              @db.VarChar(64)
+  providerId   String?              @db.VarChar(128)
+  errorMessage String?              @db.Text
+  attempts     Int                  @default(0)
+  sentAt       DateTime?
+  createdAt    DateTime             @default(now())
+  updatedAt    DateTime             @updatedAt
+  school       School               @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+
+  @@index([schoolId, status, createdAt])
+  @@index([schoolId, channel, createdAt])
+}
+
+model PaymentAllocation {
+  id          String   @id @default(cuid()) @db.VarChar(30)
+  schoolId    String   @db.VarChar(30)
+  paymentId   String   @db.VarChar(30)
+  invoiceId   String   @db.VarChar(30)
+  amountPaisa Int
+  createdAt   DateTime @default(now())
+  school      School   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+
+  @@unique([paymentId, invoiceId])
+  @@index([schoolId, invoiceId])
+  @@index([schoolId, paymentId])
+}
+
+model CashierSession {
+  id                   String    @id @default(cuid()) @db.VarChar(30)
+  schoolId             String    @db.VarChar(30)
+  cashierId            String    @db.VarChar(30)
+  openedAt             DateTime  @default(now())
+  closingAt            DateTime?
+  openingBalancePaisa  Int
+  cashCollectionsPaisa Int       @default(0)
+  cashRefundsPaisa     Int       @default(0)
+  adjustmentsPaisa     Int       @default(0)
+  expectedClosingPaisa Int?
+  actualClosingPaisa   Int?
+  differencePaisa      Int?
+  status               String    @default("OPEN") @db.VarChar(32)
+  approvedById         String?   @db.VarChar(30)
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+  school               School    @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+
+  @@index([schoolId, status, openedAt])
+  @@index([schoolId, cashierId, openedAt])
+}
+
+model PaymentReversal {
+  id           String   @id @default(cuid()) @db.VarChar(30)
+  schoolId     String   @db.VarChar(30)
+  paymentId    String   @db.VarChar(30)
+  reversedById String   @db.VarChar(30)
+  approvedById String?  @db.VarChar(30)
+  reason       String   @db.Text
+  amountPaisa  Int
+  reversedAt   DateTime @default(now())
+  school       School   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+
+  @@index([schoolId, paymentId, reversedAt])
+}
